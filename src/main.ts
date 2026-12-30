@@ -295,8 +295,7 @@ function drawOptions() {
     li.role = 'option';
     li.textContent = waterById.has(place.id) ? `🌊 ${place.name}` : place.name;
     li.setAttribute('aria-selected', String(i === active));
-    li.onpointerdown = (e) => e.preventDefault(); // keep focus in the input
-    li.onclick = () => submit(place);
+    li.onclick = () => { submit(place); input.focus(); };
     return li;
   }));
   options.hidden = hits.length === 0;
@@ -306,9 +305,19 @@ function drawOptions() {
 }
 input.oninput = () => { say(''); showOptions(); };
 input.onfocus = showOptions;
-input.onblur = () => { hits = []; active = -1; drawOptions(); };
+const closeOptions = () => { hits = []; active = -1; drawOptions(); };
+// iPhones can take focus from the box before a tap on the list counts as a click,
+// so losing focus must not close the list while it's being touched.
+let touchingOptions = false;
+options.onmousedown = (e) => e.preventDefault(); // keep focus in the input
+document.addEventListener('pointerdown', (e) => {
+  touchingOptions = options.contains(e.target as Node);
+  if (!touchingOptions && e.target !== input) closeOptions();
+});
+input.onblur = () => { if (!touchingOptions) closeOptions(); };
 input.onkeydown = (e) => {
-  if (e.key === 'Escape') { hits = []; active = -1; drawOptions(); return; }
+  touchingOptions = false;
+  if (e.key === 'Escape') { closeOptions(); return; }
   if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || !hits.length) return;
   e.preventDefault();
   active = e.key === 'ArrowDown' ? (active + 1) % hits.length : (active <= 0 ? hits.length : active) - 1;
