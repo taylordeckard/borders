@@ -1,0 +1,48 @@
+resources:
+- name: borders-git
+  type: git
+  icon: github
+  source:
+    uri: https://github.com/taylordeckard/borders.git
+    username: (("github".access_token))
+    password: x-oauth-basic
+    branch: main
+
+jobs:
+- name: set-self
+  plan:
+  - get: borders-git
+    trigger: true
+  - set_pipeline: deploy-borders
+    file: borders-git/concourse/deploy.yaml
+- name: deploy
+  plan:
+  - get: borders-git
+    passed: [set-self]
+    trigger: true
+  - task: build-and-publish
+    config:
+      platform: linux
+      image_resource:
+        type: registry-image
+        source:
+          repository: node
+          tag: 22-alpine
+      inputs:
+      - name: borders-git
+      run:
+        path: ash
+        args:
+        - -c
+        - |
+          set -e
+          apk add --no-cache openssh rsync
+          mkdir -p ~/.ssh
+          echo "((nfs.private_key))" > ~/.ssh/id_rsa
+          chmod 400 ~/.ssh/id_rsa
+          ssh-keyscan 10.0.1.198 >> ~/.ssh/known_hosts
+          cd borders-git
+          npm ci
+          npm test
+          npm run build -- --base=/borders/
+          rsync -r --delete --chmod=D755,F644 dist/ concourse@10.0.1.198:/mnt/shared/cdn/borders/
