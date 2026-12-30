@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A daily geography game: start from one country and name its neighbors, three borders deep." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='none' stroke='%232a8c9c' stroke-width='3'/><circle cx='16' cy='16' r='8' fill='none' stroke='%23d64550' stroke-width='3'/><circle cx='16' cy='16' r='3' fill='%231b3a4b'/></svg>" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Borders</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <script type="module" src="/src/main.ts" blocking="render"></script>
+  </head>
+  <body>
+    <main>
+      <section class="map" aria-label="World map">
+        <svg id="map" role="img" aria-label="Map of the countries named so far"></svg>
+        <div class="zoom">
+          <button id="zoom-in" aria-label="Zoom in">+</button>
+          <button id="zoom-out" aria-label="Zoom out">−</button>
+          <button id="zoom-fit" aria-label="Fit map to named countries">Fit</button>
+        </div>
+        <div id="tip" hidden></div>
+      </section>
+      <section class="panel">
+        <header>
+          <h1>Borders</h1>
+          <nav>
+            <span id="day"></span>
+            <a id="today" href="./" hidden>Today</a>
+            <a id="practice"></a>
+          </nav>
+        </header>
+        <p class="start"><span id="start-flag" aria-hidden="true"></span> <span>Start from <strong id="start-name"></strong></span></p>
+        <form id="form" autocomplete="off">
+          <label for="guess" id="prompt"></label>
+          <div class="row">
+            <input id="guess" type="text" role="combobox" aria-expanded="false" aria-controls="options" aria-autocomplete="list" autocapitalize="words" spellcheck="false" placeholder="Type your guess"
+              autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore="true" data-form-type="other" />
+            <button type="submit">Guess</button>
+          </div>
+          <ul id="options" role="listbox" aria-label="Matching countries" hidden></ul>
+        </form>
+        <p id="message" role="status"></p>
+        <div id="result" hidden>
+          <p id="result-text"></p>
+          <div class="actions">
+            <button id="share">Copy result</button>
+            <a id="again" class="button"></a>
+          </div>
+        </div>
+        <div class="tally">
+          <b id="score"></b>
+          <div id="strikes"></div>
+        </div>
+        <section id="rings"></section>
+        <section id="voyage"></section>
+        <button id="give-up" class="quiet">Give up</button>
+        <details>
+          <summary>How to play</summary>
+          <p>Ring 1 is every country that borders the start. Ring 2 borders ring 1, and ring 3 borders ring 2. Find as many as you can.</p>
+          <p>Each country scores its ring number. Finding a whole ring adds 5, 10 or 15 points. The number at the top is your total, home and voyage together.</p>
+          <p>Three wrong guesses end the game. Naming a country in the rings before you’ve connected to it costs nothing.</p>
+          <p><b>Voyage:</b> once a day, you can sail. Name an ocean or sea that touches the start or a country you’ve found, then name a country on that water, outside your home rings, to land there. Landing scores 3 and opens two new rings. If no country borders the one you land in, as with most islands, you can sail again, up to three landings.</p>
+          <p>Home and voyage rings each fill from their own starting point. A country in both counts for each one you connect it to.</p>
+          <p>Open seas count as part of their ocean: the South China Sea is also the Pacific. Enclosed ones, like the Mediterranean and the Baltic, don’t.</p>
+          <p><b>Practice</b> starts you from a random country. It doesn’t affect today’s game, and isn’t saved.</p>
+          <p>Only land borders count for rings. Overseas territories aren’t included, and bridges and tunnels don’t count as borders.</p>
+        </details>
+      </section>
+    </main>
+  </body>
+</html>
