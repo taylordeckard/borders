@@ -54,7 +54,7 @@ label { display: block; margin-bottom: 7px; font-size: 14px; }
 input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; font: inherit; color: inherit; background: transparent; border: 1.5px solid var(--soft); border-radius: 6px; }
 button { height: 44px; padding: 0 16px; font: inherit; font-weight: 600; color: var(--on-action); background: var(--action); border: 0; border-radius: 6px; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--r3); outline-offset: 2px; }
-#options { position: absolute; z-index: 2; left: 0; right: 0; top: calc(100% + 4px); padding: 4px; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 20 30 / .2); }
+#options { max-height: min(330px, 50dvh); overflow-y: auto; overscroll-behavior: contain; position: absolute; z-index: 2; left: 0; right: 0; top: calc(100% + 4px); padding: 4px; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 20 30 / .2); }
 #options li { padding: 9px 10px; border-radius: 4px; cursor: pointer; }
 #options li:hover, #options [aria-selected=true] { background: var(--sea); }
 #message { min-height: 1.45em; }
@@ -74,6 +74,9 @@ h2 span { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums;
 .ring { --c: var(--r1); } .ring.ring2 { --c: var(--r2); } .ring.ring3 { --c: var(--r3); }
 .ring h3 { display: flex; justify-content: space-between; font-size: 15px; padding-bottom: 5px; border-bottom: 3px solid var(--c); }
 .ring h3 span { font-weight: 500; font-variant-numeric: tabular-nums; }
+.ring .hint { height: auto; margin: -8px 12px -8px auto; padding: 8px 6px; background: none; color: var(--soft); font-size: 14px; font-weight: 500; line-height: 1.45; text-decoration: underline; text-underline-offset: 3px; }
+.ring small { align-self: center; color: var(--soft); font-size: 12px; }
+.ring .letter { padding: 0 8px; border: 1px dashed var(--soft); border-radius: 4px; font-weight: 600; }
 .ring ul { display: flex; flex-wrap: wrap; gap: 3px 14px; padding-top: 7px; font-size: 15px; }
 .ring ul:empty { display: none; }
 .ring li { display: flex; gap: 6px; }
@@ -102,7 +105,7 @@ details { font-size: 14px; } summary { cursor: pointer; padding: 6px 0; } detail
   .panel > form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .panel > #message, .panel > #message:empty { order: -2; min-height: 21px; margin-bottom: 6px; font-size: 14px; line-height: 21px; }
   .panel > #result { order: -2; }
-  #options { max-height: 172px; overflow-y: auto; }
+  #options { max-height: 190px; } /* ends mid-row, to show there is more */
   .map { order: -1; flex: none; margin-bottom: 14px; height: clamp(150px, calc(var(--view, 100dvh) - 172px), 42dvh); }
   .zoom { left: 10px; bottom: 10px; }
   .zoom button { min-width: 44px; height: 44px; }

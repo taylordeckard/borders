@@ -1,4 +1,4 @@
-import { Game, LANDING_POINTS, MAX_LANDINGS, MAX_STRIKES, bonusFor, byId, dayNumber, flag, randomStart, search, shareText, startFor, waterById, type Place, type RingScore, type Save } from './game';
+import { Game, HINT_COST, LANDING_POINTS, MAX_LANDINGS, MAX_STRIKES, bonusFor, byId, dayNumber, flag, randomStart, search, shareText, startFor, waterById, type Place, type Half, type RingScore, type Save } from './game';
 import { createMap } from './map';
 
 const $ = <T extends Element = HTMLElement>(id: string) => document.getElementById(id) as unknown as T;
@@ -104,7 +104,7 @@ function render() {
   $('strikes').setAttribute('role', 'img');
   $('strikes').setAttribute('aria-label', `${left} of ${MAX_STRIKES} strikes left`);
 
-  $('rings').replaceChildren(heading('Home', `${game.score} of ${game.maxScore}`), ...game.ringScores().map((r) => ringBox(r, game.rings, game.homeFound)));
+  $('rings').replaceChildren(heading('Home', `${game.score} of ${game.maxScore}`), ...game.ringScores().map((r) => ringBox(r, 'home')));
   renderVoyage();
 
   $('form').hidden = game.over;
@@ -129,13 +129,22 @@ function heading(text: string, tally: string) {
   h.append(total);
   return h;
 }
-function ringBox({ ring, found, total }: RingScore, rings: Map<string, number>, linked: Set<string>) {
+function ringBox({ ring, found, total }: RingScore, half: Half) {
+  const [rings, linked] = half === 'home' ? [game.rings, game.homeFound] : [game.voyageRings, game.voyageFound];
   const box = document.createElement('section');
   box.className = `ring ring${ring}`;
   const h = document.createElement('h3');
   h.textContent = `Ring ${ring}`;
   const count = document.createElement('span');
   count.textContent = found === total ? `${found}/${total}, +${bonusFor(ring)} bonus` : `${found}/${total}`;
+  if (game.nextHint(half, ring)) {
+    const hint = document.createElement('button');
+    hint.className = 'hint';
+    hint.textContent = `Hint (−${HINT_COST})`;
+    hint.setAttribute('aria-label', `Hint for ${half} ring ${ring}, costs ${points(HINT_COST)}`);
+    hint.onclick = () => takeHint(half, ring);
+    h.append(hint);
+  }
   h.append(count);
   const list = document.createElement('ul');
   const ids = game.found.filter((id) => linked.has(id) && rings.get(id) === ring);
@@ -149,7 +158,18 @@ function ringBox({ ring, found, total }: RingScore, rings: Map<string, number>, 
     name.className = 'name';
     name.textContent = nameOf(id);
     li.append(icon, name);
+    if (game.hints.includes(id)) {
+      const mark = document.createElement('small');
+      mark.textContent = 'hint';
+      li.append(mark);
+    }
     if (missed.includes(id)) { li.className = 'missed'; li.append(srOnly(' (missed)')); }
+    list.append(li);
+  }
+  for (const id of game.openHints(half, ring)) {
+    const li = document.createElement('li');
+    li.className = 'letter';
+    li.append(srOnly('Starts with '), `${nameOf(id)[0]}…`);
     list.append(li);
   }
   box.append(h, list);
@@ -176,7 +196,17 @@ function renderVoyage() {
       : 'Name an ocean or sea that touches the start or a country you’ve found.';
     parts.push(hint);
   }
-  el.replaceChildren(...parts, ...game.voyageScores().map((r) => ringBox(r, game.voyageRings, game.voyageFound)));
+  el.replaceChildren(...parts, ...game.voyageScores().map((r) => ringBox(r, 'voyage')));
+}
+
+function takeHint(half: Half, ring: number) {
+  const id = game.takeHint(half, ring);
+  if (!id) return;
+  say(`A country in ${half === 'home' ? '' : 'voyage '}ring ${ring} starts with ${nameOf(id)[0]}. It’s worth ${points(HINT_COST)} less.`);
+  store();
+  render();
+  // Focusing a half-typed guess would open its suggestions over the rings.
+  if (!input.value && matchMedia('(pointer: fine)').matches) input.focus();
 }
 
 const giveUpLabel = () => (game.homeDone ? 'Finish' : 'Give up');
@@ -208,7 +238,7 @@ function extras(id: string, before: ReturnType<typeof snapshot>): string {
     const origin = half === 'home' ? game.start : game.landings.at(-1);
     const linked = [...after[half].found].filter((c) => c !== id && !before[half].found.has(c));
     if (linked.length) {
-      const sum = linked.reduce((s, c) => s + rings.get(c)!, 0);
+      const sum = linked.reduce((s, c) => s + game.valueOf(c, rings.get(c)!), 0);
       const names = listNames.format(linked.map(inText));
       text.push(` ${names[0].toUpperCase()}${names.slice(1)} now ${linked.length === 1 ? 'connects' : 'connect'} to ${inText(origin!)} too: +${sum}.`);
     }
@@ -226,11 +256,12 @@ function describe(place: Place): [string, ('good' | 'bad' | '')?] {
   const isWater = waterById.has(id);
   switch (game.guess(id)) {
     case 'correct': {
-      const home = game.homeFound.has(id) && game.rings.get(id);
-      const away = game.voyageFound.has(id) && game.voyageRings.get(id);
-      const gained = home && away ? `+${home} at home and +${away} on your voyage` : `+${home || away}`;
+      const home = game.homeFound.has(id) ? game.valueOf(id, game.rings.get(id)!) : null;
+      const away = game.voyageFound.has(id) ? game.valueOf(id, game.voyageRings.get(id)!) : null;
+      const gained = home !== null && away !== null ? `+${home} at home and +${away} on your voyage` : `+${home ?? away}`;
+      const hinted = game.hints.includes(id) ? ' with a hint' : '';
       const more = game.homeDone && game.canSail && !game.over ? ' You can still sail.' : '';
-      return [`${name}: ${gained}.${extras(id, before)}${more}`, 'good'];
+      return [`${name}: ${gained}${hinted}.${extras(id, before)}${more}`, 'good'];
     }
     case 'sailed':
       return [`You’re on the ${name}. Where will you land?`, 'good'];
@@ -284,7 +315,7 @@ let hits: ReturnType<typeof search> = [];
 let active = -1;
 
 function showOptions() {
-  hits = search(input.value).slice(0, 7);
+  hits = search(input.value);
   active = -1;
   drawOptions();
 }
@@ -302,6 +333,8 @@ function drawOptions() {
   input.setAttribute('aria-expanded', String(hits.length > 0));
   if (active >= 0) input.setAttribute('aria-activedescendant', `option-${active}`);
   else input.removeAttribute('aria-activedescendant');
+  if (active >= 0) options.children[active].scrollIntoView({ block: 'nearest' });
+  else options.scrollTop = 0;
 }
 input.oninput = () => { say(''); showOptions(); };
 input.onfocus = showOptions;
@@ -330,7 +363,7 @@ $<HTMLFormElement>('form').onsubmit = (e) => {
   if (pick) submit(pick.place);
   else if (matches.length) {
     // A half-typed name could cost a strike, so ask for a second Enter.
-    hits = matches.slice(0, 7);
+    hits = matches;
     active = 0;
     drawOptions();
   } else if (input.value.trim()) say('No country or water by that name. Check the spelling.');

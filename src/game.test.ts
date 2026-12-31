@@ -107,6 +107,43 @@ describe('search and sharing', () => {
   });
 });
 
+describe('hints', () => {
+  it('give away a country that can be named now, for a point less', () => {
+    const g = new Game('PT');
+    expect(g.nextHint('home', 2)).toBeUndefined(); // nothing in ring 2 is reachable yet
+    expect(g.takeHint('home', 1)).toBe('ES');
+    expect(g.nextHint('home', 1)).toBeUndefined();
+    expect(g.score).toBe(0); // free until it's found
+    g.guess('ES');
+    expect(g.score).toBe(1 - 1 + 5);
+    const id = g.takeHint('home', 2)!;
+    expect(['AD', 'FR', 'MA']).toContain(id);
+    expect(g.takeHint('home', 2)).not.toBe(id);
+    g.guess(id);
+    expect(g.score).toBe(5 + 2 - 1);
+    expect(g.maxScore).toBe(new Game('PT').maxScore);
+    expect(Game.load(JSON.parse(JSON.stringify(g.save()))).score).toBe(g.score);
+    expect(shareText(g, 1)).toContain('💡💡💡');
+  });
+  it('work on a voyage and lower the points in both halves', () => {
+    const g = new Game('GR');
+    expect(g.nextHint('voyage', 1)).toBeUndefined();
+    g.guess('mediterranean'); g.guess('EG');
+    while (g.takeHint('voyage', 1));
+    expect(g.hints.toSorted()).toEqual(['IL', 'LY', 'PS', 'SD']);
+    expect(g.openHints('voyage', 1)).toHaveLength(4);
+    expect(g.openHints('home', 3)).toEqual([]); // Israel is there too, but can't be reached yet
+    for (const id of ['IL', 'TR', 'SY']) g.guess(id);
+    expect([g.score, g.voyageScore]).toEqual([1 + 2 + (3 - 1), 3 + (1 - 1) + 2]);
+  });
+  it('can carry a player through the whole game', () => {
+    const g = new Game('GH');
+    for (let ring = 1; ring <= 3; ring++) for (let id = g.takeHint('home', ring); id; id = g.takeHint('home', ring)) expect(g.guess(id)).toBe('correct');
+    expect(g.homeDone).toBe(true);
+    expect(g.percent).toBeLessThan(100);
+  });
+});
+
 describe('waters', () => {
   it('are shared by known countries', () => {
     expect(new Set([...waters, ...countries].map((p) => p.id)).size).toBe(waters.length + countries.length);

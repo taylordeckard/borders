@@ -18,7 +18,8 @@ export function createMap(svgEl: SVGSVGElement, tip: HTMLElement, label: (id: st
   const svg = select(svgEl);
   const ball = svg.append('circle').attr('class', 'sea');
   const grid = svg.append('path').attr('class', 'grid');
-  const land = svg.append('g').selectAll('path').data(shapes).join('path').attr('data-id', (d) => (d.id ? String(d.id) : null));
+  const land = svg.append('g').selectAll('path').data(shapes).join('path')
+    .attr('class', (d) => (d.id ? 'land' : 'land territory')).attr('data-id', (d) => (d.id ? String(d.id) : null));
   const routeLayer = svg.append('g');
   const dots = svg.append('g');
   const graticule = geoGraticule10();

@@ -5,13 +5,14 @@ export interface Water extends Place { countries: string[] }
 /** One sea crossing. `to` is missing until the player lands. */
 export interface Leg { water: string; from: string; to?: string }
 export type Outcome = 'correct' | 'strike' | 'not-connected' | 'repeat' | 'sailed' | 'landed' | 'no-voyage';
-export interface Save { start: string; found: string[]; wrong: string[]; gaveUp: boolean; legs?: Leg[] }
+export interface Save { start: string; found: string[]; wrong: string[]; gaveUp: boolean; legs?: Leg[]; hints?: string[] }
 
 export const HOME_RINGS = 3;
 export const VOYAGE_RINGS = 2;
 export const MAX_STRIKES = 3;
 export const MAX_LANDINGS = 3;
 export const LANDING_POINTS = 3;
+export const HINT_COST = 1; // taken off a hinted country's points when it's found
 const FIRST_DAY = Date.UTC(2026, 11, 29);
 const RING_BONUS = 5; // times the ring number
 
@@ -52,7 +53,9 @@ export function ringsFrom(start: string, depth = HOME_RINGS, blocked: ReadonlySe
   return rings;
 }
 
-export interface RingScore { ring: number; found: number; total: number }
+export type Half = 'home' | 'voyage';
+/** `hinted` counts the found countries that took a hint. */
+export interface RingScore { ring: number; found: number; total: number; hinted: number }
 
 /**
  * Home: three rings around the start. Voyage: name a water touching the start
@@ -69,6 +72,7 @@ export class Game {
   readonly found: string[] = [];
   readonly wrong: string[] = [];
   readonly legs: Leg[] = [];
+  readonly hints: string[] = [];
   gaveUp = false;
 
   constructor(readonly start: string) { this.rings = ringsFrom(start); }
@@ -78,6 +82,7 @@ export class Game {
     game.found.push(...save.found);
     game.wrong.push(...save.wrong);
     game.legs.push(...(save.legs ?? []));
+    game.hints.push(...(save.hints ?? []));
     game.gaveUp = save.gaveUp;
     const landing = game.landings.at(-1);
     if (landing) game.openVoyageRings(landing);
@@ -88,7 +93,7 @@ export class Game {
   }
 
   save(): Save {
-    return { start: this.start, found: this.found, wrong: this.wrong, gaveUp: this.gaveUp, legs: this.legs };
+    return { start: this.start, found: this.found, wrong: this.wrong, gaveUp: this.gaveUp, legs: this.legs, hints: this.hints };
   }
 
   get landings(): string[] { return this.legs.flatMap((l) => l.to ?? []); }
@@ -115,6 +120,27 @@ export class Game {
     }
     return seen;
   }
+
+  /** Countries in this ring that could be named right now. */
+  private reachable(half: Half, ring: number): string[] {
+    if (this.over) return [];
+    const [rings, linked, origin] = half === 'home'
+      ? [this.rings, this.homeFound, this.start] as const
+      : [this.voyageRings, this.voyageFound, this.landings.at(-1)] as const;
+    return [...rings.keys()].filter((id) => rings.get(id) === ring && !this.found.includes(id)
+      && borders[id].some((n) => n === origin || linked.has(n)));
+  }
+  /** The country a hint in this ring would give away. */
+  nextHint(half: Half, ring: number) { return this.reachable(half, ring).find((id) => !this.hints.includes(id)); }
+  /** Hints taken in this ring that are still to be solved. */
+  openHints(half: Half, ring: number) { return this.reachable(half, ring).filter((id) => this.hints.includes(id)); }
+  takeHint(half: Half, ring: number): string | undefined {
+    const id = this.nextHint(half, ring);
+    if (id) this.hints.push(id);
+    return id;
+  }
+  /** What a country in this ring is worth. */
+  valueOf(id: string, ring: number) { return ring - (this.hints.includes(id) ? HINT_COST : 0); }
 
   /** The ring to color a country by: where it counts, home first. */
   ringOf(id: string) {
@@ -163,21 +189,21 @@ export class Game {
   private scores(rings: Map<string, number>, found: Set<string>, depth: number): RingScore[] {
     return Array.from({ length: depth }, (_, i) => {
       const ids = [...rings].filter(([, r]) => r === i + 1).map(([id]) => id);
-      return { ring: i + 1, found: ids.filter((id) => found.has(id)).length, total: ids.length };
+      return { ring: i + 1, found: ids.filter((id) => found.has(id)).length, total: ids.length, hinted: ids.filter((id) => found.has(id) && this.hints.includes(id)).length };
     });
   }
   ringScores() { return this.scores(this.rings, this.homeFound, HOME_RINGS); }
   voyageScores() { return this.scores(this.voyageRings, this.voyageFound, VOYAGE_RINGS).filter((r) => r.total); }
 
-  get score() { return this.ringScores().reduce((s, r) => s + pointsFor(r, r.found), 0); }
-  get maxScore() { return this.ringScores().reduce((s, r) => s + pointsFor(r, r.total), 0); }
+  get score() { return this.ringScores().reduce((s, r) => s + pointsFor(r), 0); }
+  get maxScore() { return this.ringScores().reduce((s, r) => s + maxPointsFor(r), 0); }
   get voyageScore() {
-    return this.landings.length * LANDING_POINTS + this.voyageScores().reduce((s, r) => s + pointsFor(r, r.found), 0);
+    return this.landings.length * LANDING_POINTS + this.voyageScores().reduce((s, r) => s + pointsFor(r), 0);
   }
   /** The most this voyage can score, or null while the player can still sail on and raise it. */
   get maxVoyageScore() {
     if (this.canSail) return null;
-    return this.landings.length * LANDING_POINTS + this.voyageScores().reduce((s, r) => s + pointsFor(r, r.total), 0);
+    return this.landings.length * LANDING_POINTS + this.voyageScores().reduce((s, r) => s + maxPointsFor(r), 0);
   }
   /** Home rings only. Rounded down, so 100% always means everything was found. */
   get percent() { return Math.floor((100 * this.score) / this.maxScore); }
@@ -190,7 +216,8 @@ export class Game {
 }
 
 export const bonusFor = (ring: number) => ring * RING_BONUS;
-const pointsFor = ({ ring, total }: RingScore, found: number) => found * ring + (total && found === total ? bonusFor(ring) : 0);
+const pointsFor = ({ ring, total, found, hinted }: RingScore) => found * ring - hinted * HINT_COST + (total && found === total ? bonusFor(ring) : 0);
+const maxPointsFor = (r: RingScore) => pointsFor({ ...r, found: r.total, hinted: 0 });
 
 export const flag = (id: string) => String.fromCodePoint(...[...id].map((c) => 0x1f1a5 + c.charCodeAt(0)));
 
@@ -201,7 +228,7 @@ export function shareText(game: Game, day: number | null): string {
     `Borders${day === null ? '' : ` #${day}`} ${flag(game.start)} ${game.percent}%${sailed ? ` + ${game.voyageScore} 🌊` : ''}`,
     rows(game.ringScores()),
     ...(sailed ? [`⛵ ${game.landings.map(flag).join(' ')}  ${rows(game.voyageScores())}`.trim()] : []),
-    ...(game.wrong.length ? ['❌'.repeat(game.wrong.length)] : []),
+    ...(game.wrong.length || game.hints.length ? ['❌'.repeat(game.wrong.length) + '💡'.repeat(game.hints.length)] : []),
   ].join('\n');
 }
 
